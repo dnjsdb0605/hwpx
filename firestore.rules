@@ -1,0 +1,207 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomId(roomId) {
+      return roomId is string && roomId.size() >= 16 && roomId.size() <= 64 && roomId.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidChunkId(chunkIndex) {
+      return chunkIndex is string && chunkIndex.size() >= 1 && chunkIndex.size() <= 2 && chunkIndex.matches('^[0-9]{1,2}$');
+    }
+
+    function getRoom(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId));
+    }
+
+    function isActiveRoom(roomId) {
+      let room = getRoom(roomId);
+      return room != null && room.data != null && request.time < room.data.expireAt;
+    }
+
+    function isRoomOwnerAndActive(roomId) {
+      let room = getRoom(roomId);
+      return room != null && room.data != null && request.time < room.data.expireAt && room.data.ownerUid == request.auth.uid;
+    }
+
+    function isOwnPresenceClientId(clientId) {
+      let prefix = request.auth.uid + '_';
+      return isValidId(clientId)
+        && clientId.size() > prefix.size()
+        && clientId.size() <= 128
+        && clientId[0:prefix.size()] == prefix;
+    }
+
+    function isValidRoom(data, roomId) {
+      return data.keys().hasAll([
+          'id', 'fileName', 'createdAt', 'expiresAt', 'expireAt',
+          'storageKey', 'ownerUid', 'chunkCount', 'byteLength', 'sha256'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fileName', 'createdAt', 'expiresAt', 'expireAt',
+          'storageKey', 'ownerUid', 'chunkCount', 'byteLength', 'sha256'
+        ])
+        && data.id == roomId
+        && data.ownerUid == request.auth.uid
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+        && data.storageKey is string && data.storageKey.size() >= 1 && data.storageKey.size() <= 256
+        && data.createdAt is number && data.createdAt > 0
+        && data.expiresAt is number && data.expiresAt > data.createdAt
+        && data.expireAt is timestamp
+        && data.expireAt > request.time
+        && data.expireAt <= request.time + duration.value(8, 'd')
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 16
+        && data.byteLength is int && data.byteLength >= 1 && data.byteLength <= 10485760
+        && data.sha256 is string && data.sha256.size() == 64 && data.sha256.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidChunk(data, chunkIndex) {
+      return data.keys().hasAll(['index', 'data', 'ownerUid', 'expireAt'])
+        && data.keys().hasOnly(['index', 'data', 'ownerUid', 'expireAt'])
+        && data.index is int && data.index >= 0 && data.index < 16
+        && string(data.index) == chunkIndex
+        && data.data is bytes && data.data.size() >= 1 && data.data.size() <= 716800
+        && data.ownerUid == request.auth.uid
+        && data.expireAt is timestamp && data.expireAt > request.time;
+    }
+
+    function isValidSnapshot(data) {
+      return data.keys().hasAll(['state', 'version', 'updatedBy', 'updatedAt', 'expireAt'])
+        && data.keys().hasOnly(['state', 'version', 'updatedBy', 'updatedAt', 'expireAt'])
+        && data.state is bytes && data.state.size() >= 1 && data.state.size() <= 900000
+        && data.version is int && data.version >= 1
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time
+        && data.expireAt is timestamp && data.expireAt > request.time;
+    }
+
+    function isValidUpdate(data) {
+      return data.keys().hasAll(['update', 'clientId', 'authorUid', 'createdAt', 'expireAt'])
+        && data.keys().hasOnly(['update', 'clientId', 'authorUid', 'createdAt', 'expireAt'])
+        && data.update is bytes && data.update.size() >= 1 && data.update.size() <= 700000
+        && isValidId(data.clientId)
+        && data.authorUid == request.auth.uid
+        && data.createdAt == request.time
+        && data.expireAt is timestamp && data.expireAt > request.time;
+    }
+
+    function isValidPresence(data, clientId) {
+      return data.keys().hasAll(['clientId', 'uid', 'name', 'color', 'focusedNodeId', 'lastSeen', 'expireAt'])
+        && data.keys().hasOnly(['clientId', 'uid', 'name', 'color', 'focusedNodeId', 'lastSeen', 'expireAt'])
+        && data.clientId == clientId
+        && data.uid == request.auth.uid
+        && isOwnPresenceClientId(clientId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
+        && data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$')
+        && (data.focusedNodeId == null || (data.focusedNodeId is string && data.focusedNodeId.size() <= 128))
+        && data.lastSeen == request.time
+        && data.expireAt is timestamp && data.expireAt > request.time;
+    }
+
+    // Room metadata: secret-link single get only (no collection listing), immutable after creation
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidRoomId(roomId) && request.time < existing().expireAt;
+      allow list: if false;
+      allow create: if isSignedIn() && isValidRoomId(roomId) && isValidRoom(incoming(), roomId);
+      allow update, delete: if false;
+
+      // Original .hwpx binary chunks: create-only by room owner (<= 700KB), strictly immutable
+      match /chunks/{chunkIndex} {
+        allow get: if isSignedIn() && isValidRoomId(roomId) && isValidChunkId(chunkIndex) && isActiveRoom(roomId);
+        allow list: if isSignedIn() && isValidRoomId(roomId) && isActiveRoom(roomId);
+        allow create: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidChunkId(chunkIndex)
+          && isValidChunk(incoming(), chunkIndex)
+          && isRoomOwnerAndActive(roomId)
+          && incoming().index < getRoom(roomId).data.chunkCount
+          && incoming().expireAt == getRoom(roomId).data.expireAt;
+        allow update, delete: if false;
+      }
+
+      // Compacted Yjs state snapshot: single document 'state' with optimistic version increments
+      match /snapshot/{docId} {
+        allow get: if isSignedIn() && isValidRoomId(roomId) && docId == 'state' && isActiveRoom(roomId);
+        allow list: if false;
+        allow create: if isSignedIn()
+          && isValidRoomId(roomId)
+          && docId == 'state'
+          && isValidSnapshot(incoming())
+          && incoming().version == 1
+          && isActiveRoom(roomId)
+          && incoming().expireAt == getRoom(roomId).data.expireAt;
+        allow update: if isSignedIn()
+          && isValidRoomId(roomId)
+          && docId == 'state'
+          && isValidSnapshot(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['state', 'version', 'updatedBy', 'updatedAt'])
+          && incoming().expireAt == existing().expireAt
+          && incoming().version == existing().version + 1
+          && isActiveRoom(roomId);
+        allow delete: if false;
+      }
+
+      // Incremental Yjs updates: append-only create + compaction delete (no update)
+      match /updates/{updateId} {
+        allow get: if isSignedIn() && isValidRoomId(roomId) && isValidId(updateId) && isActiveRoom(roomId);
+        allow list: if isSignedIn() && isValidRoomId(roomId) && isActiveRoom(roomId);
+        allow create: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidId(updateId)
+          && isValidUpdate(incoming())
+          && isActiveRoom(roomId)
+          && incoming().expireAt == getRoom(roomId).data.expireAt;
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidRoomId(roomId) && isValidId(updateId) && isActiveRoom(roomId);
+      }
+
+      // Per-tab Awareness presence: write strictly restricted to caller's own uid-prefixed clientId doc
+      match /presence/{clientId} {
+        allow get: if isSignedIn() && isValidRoomId(roomId) && isValidId(clientId) && isActiveRoom(roomId);
+        allow list: if isSignedIn() && isValidRoomId(roomId) && isActiveRoom(roomId);
+        allow create: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidId(clientId)
+          && isValidPresence(incoming(), clientId)
+          && isActiveRoom(roomId)
+          && incoming().expireAt == getRoom(roomId).data.expireAt;
+        allow update: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidId(clientId)
+          && isValidPresence(incoming(), clientId)
+          && existing().uid == request.auth.uid
+          && incoming().uid == existing().uid
+          && incoming().clientId == existing().clientId
+          && incoming().expireAt == existing().expireAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'focusedNodeId', 'lastSeen'])
+          && isActiveRoom(roomId);
+        allow delete: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidId(clientId)
+          && existing().uid == request.auth.uid
+          && isActiveRoom(roomId);
+      }
+    }
+  }
+}

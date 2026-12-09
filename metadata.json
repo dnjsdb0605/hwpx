@@ -1,0 +1,6 @@
+{
+  "name": "HWPX-Drop",
+  "description": "임시 폴더형 한글(.hwpx) 무손실 실시간 공동편집 웹앱",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

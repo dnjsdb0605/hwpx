@@ -1,0 +1,244 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "Metadata for an ephemeral HWPX collaborative room.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]{16,64}$",
+          "description": "Unguessable random room identifier."
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "Original uploaded .hwpx filename."
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Creation timestamp in Unix milliseconds."
+        },
+        "expiresAt": {
+          "type": "number",
+          "description": "Expiration timestamp in Unix milliseconds."
+        },
+        "expireAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore Timestamp used for TTL auto-deletion and security rule expiration checks."
+        },
+        "storageKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Logical storage locator for the room's original HWPX chunks."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Anonymous Auth UID of the room creator."
+        },
+        "chunkCount": {
+          "type": "integer",
+          "description": "Total number of binary chunks (1..16)."
+        },
+        "byteLength": {
+          "type": "integer",
+          "description": "Total byte size of the original .hwpx file (<= 10MB)."
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Lowercase hex SHA-256 checksum of the original .hwpx binary."
+        }
+      },
+      "required": [
+        "id",
+        "fileName",
+        "createdAt",
+        "expiresAt",
+        "expireAt",
+        "storageKey",
+        "ownerUid",
+        "chunkCount",
+        "byteLength",
+        "sha256"
+      ]
+    },
+    "RoomChunk": {
+      "title": "RoomChunk",
+      "description": "Immutable binary slice (<= 700KB) of the original .hwpx file.",
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "description": "Zero-based chunk sequence index (0..15)."
+        },
+        "data": {
+          "type": "string",
+          "format": "byte",
+          "description": "Firestore Bytes payload (<= 716800 bytes)."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase UID of the room creator."
+        },
+        "expireAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "TTL Timestamp matching parent Room.expireAt."
+        }
+      },
+      "required": ["index", "data", "ownerUid", "expireAt"]
+    },
+    "YjsSnapshot": {
+      "title": "YjsSnapshot",
+      "description": "Compacted full Y.Doc binary state for a room.",
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "format": "byte",
+          "description": "Encoded Yjs state update (<= 900000 bytes)."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Monotonically increasing snapshot compaction version."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase UID of the client that wrote this snapshot."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of snapshot write."
+        },
+        "expireAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "TTL Timestamp matching parent Room.expireAt."
+        }
+      },
+      "required": ["state", "version", "updatedBy", "updatedAt", "expireAt"]
+    },
+    "YjsUpdate": {
+      "title": "YjsUpdate",
+      "description": "Incremental Y.Doc CRDT update appended by collaborative clients.",
+      "type": "object",
+      "properties": {
+        "update": {
+          "type": "string",
+          "format": "byte",
+          "description": "Encoded incremental Yjs update (<= 700000 bytes)."
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+          "description": "Tab-scoped client identifier."
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase UID of the updating client."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the update."
+        },
+        "expireAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "TTL Timestamp matching parent Room.expireAt."
+        }
+      },
+      "required": ["update", "clientId", "authorUid", "createdAt", "expireAt"]
+    },
+    "RoomPresence": {
+      "title": "RoomPresence",
+      "description": "Ephemeral Awareness presence and active focus state for a connected tab.",
+      "type": "object",
+      "properties": {
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+          "description": "Unique tab client identifier prefixed with uid."
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase UID owning this presence document."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Display nickname shown to peers."
+        },
+        "color": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex accent color for focus borders and avatar."
+        },
+        "focusedNodeId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Currently focused HWPX node path ID, or null."
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated by 5s heartbeat."
+        },
+        "expireAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "TTL Timestamp matching parent Room.expireAt."
+        }
+      },
+      "required": ["clientId", "uid", "name", "color", "focusedNodeId", "lastSeen", "expireAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Ephemeral HWPX collaboration room metadata."
+    },
+    "/rooms/{roomId}/chunks/{chunkIndex}": {
+      "schema": { "$ref": "#/entities/RoomChunk" },
+      "description": "Immutable <= 700KB binary chunks of the original .hwpx file."
+    },
+    "/rooms/{roomId}/snapshot/{docId}": {
+      "schema": { "$ref": "#/entities/YjsSnapshot" },
+      "description": "Compacted Yjs state document (docId = 'state')."
+    },
+    "/rooms/{roomId}/updates/{updateId}": {
+      "schema": { "$ref": "#/entities/YjsUpdate" },
+      "description": "Incremental Yjs CRDT updates synced in real time."
+    },
+    "/rooms/{roomId}/presence/{clientId}": {
+      "schema": { "$ref": "#/entities/RoomPresence" },
+      "description": "Per-tab Awareness presence and focused cell state."
+    }
+  }
+}
