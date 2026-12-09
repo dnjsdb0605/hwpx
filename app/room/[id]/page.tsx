@@ -11,6 +11,10 @@ import {
 } from 'lucide-react';
 import type { ParsedHwpxDocument } from '../../../lib/hwpx/types.ts';
 import { parseHwpxBuffer } from '../../../lib/hwpx/parser.ts';
+import {
+  parsePreviewLayout,
+  type ParsedPreviewLayout,
+} from '../../../lib/hwpx/previewLayout.ts';
 import { exportHwpxBuffer } from '../../../lib/hwpx/exporter.ts';
 import { isRoomExpired, type RoomMeta } from '../../../lib/storage/types.ts';
 import { getRoomStorage } from '../../../lib/storage/index.ts';
@@ -29,6 +33,7 @@ import {
 import { CountdownTimer } from '../../../components/CountdownTimer.tsx';
 import { PresenceBar } from '../../../components/PresenceBar.tsx';
 import { DocumentEditor } from '../../../components/DocumentEditor.tsx';
+import { DocumentPreview } from '../../../components/DocumentPreview.tsx';
 import { ExpiredRoomView } from '../../../components/ExpiredRoomView.tsx';
 import { buildRoomShareUrl, withBasePath } from '../../../lib/routing.ts';
 
@@ -40,6 +45,7 @@ interface RoomPageProps {
 interface RoomPayload {
   meta: RoomMeta;
   document: ParsedHwpxDocument;
+  previewLayout: ParsedPreviewLayout;
   uid: string;
 }
 
@@ -71,6 +77,12 @@ export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
   const [hasEverConnected, setHasEverConnected] = useState(false);
 
   const [localUser, setLocalUser] = useState(() => getOrCreateLocalUser());
+  const [localFocusedNodeId, setLocalFocusedNodeId] = useState<string | null>(null);
+  const [scrollToNodeRequest, setScrollToNodeRequest] = useState<{
+    nodeId: string;
+    seq: number;
+  } | null>(null);
+  const [mobileTab, setMobileTab] = useState<'edit' | 'preview'>('edit');
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -113,11 +125,14 @@ export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
           return;
         }
 
-        const parsedDoc = await parseHwpxBuffer(originalBytes);
+        const [parsedDoc, previewLayout] = await Promise.all([
+          parseHwpxBuffer(originalBytes),
+          parsePreviewLayout(originalBytes),
+        ]);
         if (cancelled) return;
 
         originalBytesRef.current = originalBytes;
-        setRoomData({ meta, document: parsedDoc, uid: user.uid });
+        setRoomData({ meta, document: parsedDoc, previewLayout, uid: user.uid });
         setTexts(parsedDoc.initialTexts);
         setIsLoading(false);
       } catch (err) {
@@ -201,7 +216,15 @@ export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
   }, []);
 
   const handleFocusNode = useCallback((nodeId: string | null) => {
+    setLocalFocusedNodeId(nodeId);
     providerRef.current?.setFocusedNodeId(nodeId);
+  }, []);
+
+  const handleSelectPreviewNode = useCallback((nodeId: string) => {
+    setMobileTab('edit');
+    setLocalFocusedNodeId(nodeId);
+    providerRef.current?.setFocusedNodeId(nodeId);
+    setScrollToNodeRequest((prev) => ({ nodeId, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
 
   const handleChangeNickname = useCallback((nextName: string) => {
@@ -342,7 +365,7 @@ export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col">
       {/* Workspace Top Bar */}
       <header className="sticky top-0 z-30 bg-white border-b border-[#E2E8F0]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           {/* Left: Breadcrumb + Countdown */}
           <div className="flex items-center gap-3 min-w-0">
             <a
@@ -426,7 +449,7 @@ export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
       </header>
 
       {/* Main Collaborative Document Canvas */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4">
         {/* Mobile countdown + Presence & Nickname bar */}
         <div className="bg-white border border-[#E2E8F0] rounded-lg px-4 py-3 space-y-2.5">
           <div className="md:hidden pb-2 border-b border-[#F1F5F9]">
@@ -440,6 +463,32 @@ export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
           />
         </div>
 
+        {/* Mobile (< 1024px) Edit / Preview Tab Switcher */}
+        <div className="lg:hidden flex items-center gap-1 p-1 bg-[#E2E8F0]/70 rounded-lg">
+          <button
+            type="button"
+            onClick={() => setMobileTab('edit')}
+            className={`flex-1 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+              mobileTab === 'edit'
+                ? 'bg-white text-[#0F172A] shadow-xs'
+                : 'text-[#475569] hover:text-[#0F172A]'
+            }`}
+          >
+            편집
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('preview')}
+            className={`flex-1 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+              mobileTab === 'preview'
+                ? 'bg-white text-[#0F172A] shadow-xs'
+                : 'text-[#475569] hover:text-[#0F172A]'
+            }`}
+          >
+            미리보기
+          </button>
+        </div>
+
         {actionError && (
           <div
             role="alert"
@@ -450,17 +499,37 @@ export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
           </div>
         )}
 
-        <DocumentEditor
-          document={roomData.document}
-          texts={texts}
-          peers={peers}
-          onChangeText={handleChangeText}
-          onFocusNode={handleFocusNode}
-        />
+        {/* Desktop (>= 1024px) Split Editor + Live A4 Preview; Mobile Tabbed */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className={`lg:col-span-6 min-w-0 ${mobileTab === 'preview' ? 'hidden lg:block' : ''}`}>
+            <DocumentEditor
+              document={roomData.document}
+              texts={texts}
+              peers={peers}
+              scrollToNodeRequest={scrollToNodeRequest}
+              onChangeText={handleChangeText}
+              onFocusNode={handleFocusNode}
+            />
+          </div>
+
+          <div
+            className={`lg:col-span-6 lg:sticky lg:top-20 min-w-0 ${
+              mobileTab === 'edit' ? 'hidden lg:block' : ''
+            }`}
+          >
+            <DocumentPreview
+              document={roomData.document}
+              previewLayout={roomData.previewLayout}
+              texts={texts}
+              focusedNodeId={localFocusedNodeId}
+              onSelectNode={handleSelectPreviewNode}
+            />
+          </div>
+        </div>
       </main>
 
       <footer className="border-t border-[#E2E8F0] bg-white mt-8">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4 text-xs text-[#64748B]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4 text-xs text-[#64748B]">
           <span>HWPX-Drop · 무손실 한글 공동편집</span>
           <a
             href="https://1you.kr"

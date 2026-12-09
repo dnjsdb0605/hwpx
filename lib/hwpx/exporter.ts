@@ -1,7 +1,9 @@
 import JSZip from 'jszip';
 import { walkSectionDocument } from './walker.ts';
 import {
+  getChildElements,
   getChildElementsByLocalName,
+  getElementLocalName,
   isSectionXmlPath,
   parseXmlDocument,
   resolveHpNamespace,
@@ -30,9 +32,42 @@ function ensureParagraphAndRunForCell(doc: Document, tcEl: Element): Element {
 }
 
 /**
+ * Walks up from a modified node to find the nearest ancestor `<hp:p>` matching the `hp` namespace URI.
+ */
+function findNearestAncestorHpParagraph(startNode: Node | null, hpUri: string): Element | null {
+  let cur: Node | null = startNode;
+  while (cur) {
+    if (cur.nodeType === 1) {
+      const el = cur as Element;
+      if (getElementLocalName(el) === 'p' && el.namespaceURI === hpUri) {
+        return el;
+      }
+    }
+    cur = cur.parentNode;
+  }
+  return null;
+}
+
+/**
+ * Removes direct-child `<hp:linesegarray>` elements (matching the `hp` namespace URI)
+ * from a modified `<hp:p>`. Hancom Office 2022 treats stale `<hp:linesegarray>` line-break caches
+ * (whose `textpos` exceeds the new text length) as document tampering; removing it lets Hancom
+ * cleanly recompute line layout on open while leaving unmodified paragraphs byte-identical.
+ */
+function removeDirectHpLinesegarray(pEl: Element, hpUri: string): void {
+  const children = getChildElements(pEl);
+  for (const child of children) {
+    if (getElementLocalName(child) === 'linesegarray' && child.namespaceURI === hpUri) {
+      pEl.removeChild(child);
+    }
+  }
+}
+
+/**
  * Updates only editable <hp:t> text content / mixed-content Text nodes inside a single section XML
  * using the unified lib/hwpx/walker.ts DOM walker and standard DOM APIs.
  * Never reconstructs styles, borders, attributes, XML declarations, or namespaces.
+ * Only paragraphs whose text actually changed have their direct `<hp:linesegarray>` cache removed.
  */
 export function applyUpdatesToSectionXml(
   xmlText: string,
@@ -45,6 +80,15 @@ export function applyUpdatesToSectionXml(
   }
 
   let modified = false;
+  const modifiedParagraphs = new Map<Element, string>();
+
+  const recordModifiedParagraph = (anchorEl: Element): void => {
+    const hpUri = resolveHpNamespace(doc, anchorEl).uri;
+    const nearestP = findNearestAncestorHpParagraph(anchorEl, hpUri);
+    if (nearestP) {
+      modifiedParagraphs.set(nearestP, hpUri);
+    }
+  };
 
   walkSectionDocument(doc, sectionIndex, {
     onTarget: (target) => {
@@ -58,6 +102,7 @@ export function applyUpdatesToSectionXml(
         if ((target.tElement.textContent ?? '') !== nextValue) {
           target.tElement.textContent = nextValue;
           modified = true;
+          recordModifiedParagraph(target.tElement);
         }
         return;
       }
@@ -67,6 +112,7 @@ export function applyUpdatesToSectionXml(
         if ((target.textNode.nodeValue ?? '') !== nextValue) {
           target.textNode.nodeValue = nextValue;
           modified = true;
+          recordModifiedParagraph(target.tElement);
         }
         return;
       }
@@ -79,6 +125,7 @@ export function applyUpdatesToSectionXml(
           newTEl.textContent = nextValue;
           runEl.appendChild(newTEl);
           modified = true;
+          recordModifiedParagraph(newTEl);
         }
         return;
       }
@@ -90,6 +137,7 @@ export function applyUpdatesToSectionXml(
           newTEl.textContent = nextValue;
           target.runElement.appendChild(newTEl);
           modified = true;
+          recordModifiedParagraph(newTEl);
         }
       }
     },
@@ -97,6 +145,10 @@ export function applyUpdatesToSectionXml(
 
   if (!modified) {
     return { xml: xmlText, modified: false };
+  }
+
+  for (const [pEl, hpUri] of modifiedParagraphs.entries()) {
+    removeDirectHpLinesegarray(pEl, hpUri);
   }
 
   return { xml: serializeXmlDocument(doc, xmlText), modified: true };
@@ -113,7 +165,7 @@ function toUint8Array(input: Uint8Array | ArrayBuffer | Buffer): Uint8Array {
  * Lossless HWPX exporter:
  * 1. Reads original ZIP Central Directory entries & compression methods without synthesizing folder entries.
  * 2. Replaces only <hp:t> textContent (or mixed-content Text nodes, or injects <hp:t> for empty cells)
- *    via unified walker.ts + DOM API.
+ *    via unified walker.ts + DOM API, and removes stale direct `<hp:linesegarray>` ONLY from edited `<hp:p>`.
  * 3. Writes `mimetype` FIRST with compression: "STORE" (uncompressed).
  * 4. Preserves exact original ZIP entries, order, and per-entry compression methods (STORE / DEFLATE)
  *    without injecting synthetic directory entries.

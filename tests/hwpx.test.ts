@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { parseHwpxBuffer } from '../lib/hwpx/parser.ts';
+import { parsePreviewLayout } from '../lib/hwpx/previewLayout.ts';
 import { exportHwpxBuffer } from '../lib/hwpx/exporter.ts';
 import {
   createSampleHwpxBuffer,
   SAMPLE_SECTION0_XML,
   SAMPLE_SECTION1_XML,
 } from '../lib/hwpx/sample.ts';
-import { parseXmlDocument, DEFAULT_HP_NS } from '../lib/hwpx/xmlDom.ts';
+import {
+  parseXmlDocument,
+  DEFAULT_HP_NS,
+  getChildElementsByLocalName,
+  serializeXmlDocument,
+} from '../lib/hwpx/xmlDom.ts';
 import { readZipLocalHeaders } from '../lib/hwpx/zipMeta.ts';
 
 describe('HWPX Parser & Lossless Exporter (Unified Walker)', () => {
@@ -321,5 +327,113 @@ describe('HWPX Parser & Lossless Exporter (Unified Walker)', () => {
     const outPreviewBytes = await outZip.files['Preview/PrvImage.png'].async('uint8array');
     expect(Buffer.compare(Buffer.from(outHeaderBytes), Buffer.from(origHeaderBytes))).toBe(0);
     expect(Buffer.compare(Buffer.from(outPreviewBytes), Buffer.from(origPreviewBytes))).toBe(0);
+  });
+
+  it('removes direct <hp:linesegarray> ONLY from edited paragraphs (a) shortened paragraph, (b) preserves untouched paragraphs & table cells verbatim, and (c) removes only the edited cell paragraph linesegarray', async () => {
+    const sampleBuf = await createSampleHwpxBuffer();
+    const origZip = await JSZip.loadAsync(sampleBuf, { createFolders: false });
+    const origSectionXml = await origZip.files['Contents/section0.xml'].async('string');
+
+    // (a) Shorten paragraph 0 ("2026 상반기 부서별 사업 추진 계획서" -> "요약", 2 chars)
+    //     while passing an unchanged value for p1 ("작성자") so p1 must remain untouched.
+    const exportedBufA = await exportHwpxBuffer(sampleBuf, {
+      s0_p0_r0_t0: '요약',
+      s0_p1_r0_t0: '작성자', // identical to original -> must NOT strip linesegarray
+    });
+
+    const outZipA = await JSZip.loadAsync(exportedBufA, { createFolders: false });
+    const outSectionXmlA = await outZipA.files['Contents/section0.xml'].async('string');
+    const outDocA = parseXmlDocument(outSectionXmlA);
+    const topParagraphsA = getChildElementsByLocalName(outDocA.documentElement!, 'p');
+
+    // Edited p0 has NO direct <hp:linesegarray>
+    expect(getChildElementsByLocalName(topParagraphsA[0], 'linesegarray')).toHaveLength(0);
+
+    // (b) Untouched p1, p2, p4 and table cell paragraphs keep their exact original <hp:linesegarray> bytes
+    const untouchedTopLineSeg =
+      '<hp:linesegarray>\n      <hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="42520" flags="393216"/>\n    </hp:linesegarray>';
+    expect(origSectionXml).toContain(untouchedTopLineSeg);
+    expect(outSectionXmlA).toContain(untouchedTopLineSeg);
+    expect(getChildElementsByLocalName(topParagraphsA[1], 'linesegarray')).toHaveLength(1);
+    expect(getChildElementsByLocalName(topParagraphsA[2], 'linesegarray')).toHaveLength(1);
+    expect(getChildElementsByLocalName(topParagraphsA[4], 'linesegarray')).toHaveLength(1);
+
+    const untouchedCellLineSeg =
+      '<hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="11200" flags="393216"/></hp:linesegarray>';
+    expect(origSectionXml).toContain(untouchedCellLineSeg);
+    expect(outSectionXmlA).toContain(untouchedCellLineSeg);
+
+    // (c) Edit a table cell paragraph AND an empty table cell: ONLY those cell paragraphs lose linesegarray;
+    //     neighboring cells AND the outer table-holding paragraph p3 keep their linesegarray intact.
+    const exportedBufC = await exportHwpxBuffer(sampleBuf, {
+      s0_tbl0_r1_c0_p0_t0: '변경', // existing cell text shortened
+      s0_tbl0_r1_c3_p0_t0: '신규', // empty cell filled
+    });
+
+    const outZipC = await JSZip.loadAsync(exportedBufC, { createFolders: false });
+    const outSectionXmlC = await outZipC.files['Contents/section0.xml'].async('string');
+    const outDocC = parseXmlDocument(outSectionXmlC);
+    const topParagraphsC = getChildElementsByLocalName(outDocC.documentElement!, 'p');
+
+    // Top-level p0 & outer table-holding p3 were NOT edited -> still keep their linesegarray
+    expect(getChildElementsByLocalName(topParagraphsC[0], 'linesegarray')).toHaveLength(1);
+    expect(getChildElementsByLocalName(topParagraphsC[3], 'linesegarray')).toHaveLength(1);
+
+    const tbl = outDocC.getElementsByTagNameNS(DEFAULT_HP_NS, 'tbl')[0];
+    const trs = getChildElementsByLocalName(tbl, 'tr');
+    const row1Cells = getChildElementsByLocalName(trs[1], 'tc');
+
+    const getCellFirstP = (tc: Element) =>
+      getChildElementsByLocalName(getChildElementsByLocalName(tc, 'subList')[0], 'p')[0];
+
+    // Edited cells r1_c0 and r1_c3 have NO linesegarray
+    expect(getChildElementsByLocalName(getCellFirstP(row1Cells[0]), 'linesegarray')).toHaveLength(0);
+    expect(getChildElementsByLocalName(getCellFirstP(row1Cells[3]), 'linesegarray')).toHaveLength(0);
+    // Sibling untouched cells r1_c1 and r1_c2 STILL keep their exact linesegarray
+    expect(getChildElementsByLocalName(getCellFirstP(row1Cells[1]), 'linesegarray')).toHaveLength(1);
+    expect(getChildElementsByLocalName(getCellFirstP(row1Cells[2]), 'linesegarray')).toHaveLength(1);
+    expect(serializeXmlDocument(outDocC, origSectionXml)).toContain(
+      '<hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="7200" flags="393216"/></hp:linesegarray>'
+    );
+  });
+
+  it('extracts preview styles (charPr, paraPr), table column width ratios (including cellSpan), and Preview/PrvImage.png aligned with walker IDs', async () => {
+    const sampleBuf = await createSampleHwpxBuffer();
+    const layout = await parsePreviewLayout(sampleBuf);
+
+    // Header charPr styles aligned to walker node IDs
+    expect(layout.nodeCharStyles['s0_p0_r0_t0']).toEqual({
+      fontSizePt: 16,
+      bold: true,
+      color: '#0F4C81',
+    });
+    expect(layout.nodeCharStyles['s0_tbl0_r0_c0_p0_t0']).toEqual({
+      fontSizePt: 10,
+      bold: true,
+      color: '#0F172A',
+    });
+
+    // Header paraPr horizontal alignments aligned to paragraph block IDs
+    expect(layout.paragraphStyles['s0_p0']).toEqual({ textAlign: 'center' });
+    expect(layout.paragraphStyles['s0_p1']).toEqual({ textAlign: 'left' });
+    expect(layout.paragraphStyles['s0_tbl0_r0_c0_p0']).toEqual({ textAlign: 'center' });
+
+    // Outer table column width ratios (12000 : 8000 : 8000 : 14520) sum to ~100%
+    const outerCols = layout.tableColumnWidthsPct['s0_tbl0'];
+    expect(outerCols).toHaveLength(4);
+    expect(outerCols[0]).toBeGreaterThan(outerCols[1]);
+    expect(outerCols[3]).toBeGreaterThan(outerCols[0]);
+    expect(outerCols.reduce((a, b) => a + b, 0)).toBeCloseTo(100, 0);
+
+    // Nested table column widths (7000 : 6000)
+    const nestedCols = layout.tableColumnWidthsPct['s0_tbl0_r2_c3_tbl0'];
+    expect(nestedCols).toHaveLength(2);
+    expect(nestedCols[0]).toBeGreaterThan(nestedCols[1]);
+
+    // Original Preview/PrvImage.png extracted
+    expect(layout.originalPreviewImage).not.toBeNull();
+    expect(layout.originalPreviewImage?.path).toBe('Preview/PrvImage.png');
+    expect(layout.originalPreviewImage?.mimeType).toBe('image/png');
+    expect(layout.originalPreviewImage?.bytes.byteLength).toBeGreaterThan(0);
   });
 });

@@ -13,6 +13,7 @@ interface DocumentEditorProps {
   document: ParsedHwpxDocument;
   texts: Record<string, string>;
   peers: ActivePeer[];
+  scrollToNodeRequest?: { nodeId: string; seq: number } | null;
   onChangeText: (nodeId: string, value: string) => void;
   onFocusNode: (nodeId: string | null) => void;
 }
@@ -107,6 +108,7 @@ function EditableField({
         )}
         <input
           type="text"
+          data-editor-node-id={node.id}
           value={localDraft}
           aria-label={fieldLabel ? `${fieldLabel} (${node.id})` : `노드 ${node.id}`}
           placeholder={isClickHere ? `${node.fieldName || '누름틀'} 입력...` : '텍스트 입력...'}
@@ -172,6 +174,7 @@ function EditableField({
       <textarea
         ref={textareaRef}
         rows={1}
+        data-editor-node-id={node.id}
         value={localDraft}
         aria-label={fieldLabel ? `${fieldLabel} (${node.id})` : `노드 ${node.id}`}
         placeholder={
@@ -356,7 +359,7 @@ function TableSheet({
       <div className="overflow-x-auto">
         <table
           className={`w-full border-collapse table-fixed ${
-            isNested ? 'min-w-[260px]' : 'min-w-[600px]'
+            isNested ? 'min-w-[240px]' : 'min-w-[440px]'
           }`}
         >
           <tbody>
@@ -440,11 +443,44 @@ export function DocumentEditor({
   document,
   texts,
   peers,
+  scrollToNodeRequest = null,
   onChangeText,
   onFocusNode,
 }: DocumentEditorProps) {
+  const editorRootRef = useRef<HTMLDivElement | null>(null);
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (!scrollToNodeRequest) return;
+    const { nodeId } = scrollToNodeRequest;
+    const root = editorRootRef.current;
+    if (!root) return;
+
+    const escaped =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(nodeId)
+        : nodeId.replace(/["\\]/g, '\\$&');
+    const selector = `[data-editor-node-id="${escaped}"]`;
+
+    const focusTarget = (): boolean => {
+      const target = root.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+      if (!target) return false;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.focus({ preventScroll: true });
+      return true;
+    };
+
+    if (focusTarget()) return;
+
+    // Target may be hidden by current filter/search; reset filters and focus on next paint
+    setFilterMode('all');
+    setSearchQuery('');
+    const timer = window.setTimeout(() => {
+      focusTarget();
+    }, 30);
+    return () => window.clearTimeout(timer);
+  }, [scrollToNodeRequest]);
 
   const peersByNode = useMemo(() => {
     const map = new Map<string, ActivePeer[]>();
@@ -473,7 +509,7 @@ export function DocumentEditor({
   };
 
   return (
-    <div className="space-y-5">
+    <div ref={editorRootRef} className="space-y-5">
       {/* Workspace Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-[#E2E8F0] rounded-lg px-4 py-3">
         <div className="flex items-center gap-3 flex-wrap">

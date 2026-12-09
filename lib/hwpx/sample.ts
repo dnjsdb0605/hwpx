@@ -9,6 +9,23 @@ const SAMPLE_HEADER_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"
         <hh:font id="0" face="함초롬바탕" type="TTF" isEmbedded="0"/>
       </hh:fontface>
     </hh:fontfaces>
+    <hh:charProperties itemCnt="3">
+      <hh:charPr id="0" height="1000" textColor="#000000" shadeColor="none"/>
+      <hh:charPr id="1" height="1600" textColor="#0F4C81" shadeColor="none">
+        <hh:bold/>
+      </hh:charPr>
+      <hh:charPr id="2" height="1000" textColor="#0F172A" shadeColor="none">
+        <hh:bold/>
+      </hh:charPr>
+    </hh:charProperties>
+    <hh:paraProperties itemCnt="2">
+      <hh:paraPr id="0">
+        <hh:align horizontal="LEFT" vertical="BASELINE"/>
+      </hh:paraPr>
+      <hh:paraPr id="1">
+        <hh:align horizontal="CENTER" vertical="BASELINE"/>
+      </hh:paraPr>
+    </hh:paraProperties>
   </hh:refList>
 </hh:head>`;
 
@@ -40,7 +57,7 @@ const SAMPLE_VERSION_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes
 
 export const SAMPLE_SECTION0_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
 <hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph" xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core" xmlns:hh="http://www.hancom.co.kr/hwpml/2011/head" xmlns:ha="http://www.hancom.co.kr/hwpml/2011/app">
-  <hp:p id="1001" paraPrIDRef="0" styleIDRef="0">
+  <hp:p id="1001" paraPrIDRef="1" styleIDRef="0">
     <hp:run charPrIDRef="1">
       <hp:ctrl>
         <hp:header id="h1" applyPageType="BOTH">
@@ -54,12 +71,19 @@ export const SAMPLE_SECTION0_XML = `<?xml version="1.0" encoding="UTF-8" standal
       </hp:ctrl>
       <hp:t>2026 상반기 부서별 사업 추진 계획서</hp:t>
     </hp:run>
+    <hp:linesegarray>
+      <hp:lineseg textpos="0" vertpos="0" vertsize="1600" textheight="1600" baseline="1360" spacing="960" horzpos="0" horzsize="42520" flags="393216"/>
+      <hp:lineseg textpos="12" vertpos="2560" vertsize="1600" textheight="1600" baseline="1360" spacing="960" horzpos="0" horzsize="42520" flags="393216"/>
+    </hp:linesegarray>
   </hp:p>
   <hp:p id="1002" paraPrIDRef="0" styleIDRef="0">
     <hp:run charPrIDRef="0"><hp:t>작성자</hp:t></hp:run>
     <hp:run charPrIDRef="0"><hp:ctrl><hp:fieldBegin id="fld_click1" type="CLICK_HERE" name="작성자 성명" editable="1"/></hp:ctrl></hp:run>
     <hp:run charPrIDRef="0"><hp:t>성명을 입력하세요</hp:t></hp:run>
     <hp:run charPrIDRef="0"><hp:ctrl><hp:fieldEnd beginIDRef="fld_click1" fieldid="fld_click1"/></hp:ctrl></hp:run>
+    <hp:linesegarray>
+      <hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="42520" flags="393216"/>
+    </hp:linesegarray>
   </hp:p>
   <hp:p id="1003" paraPrIDRef="0" styleIDRef="0">
     <hp:run charPrIDRef="0"><hp:t>문서번호<hp:tab width="1600" leader="0"/>기획-2026-001</hp:t></hp:run>
@@ -73,40 +97,44 @@ export const SAMPLE_SECTION0_XML = `<?xml version="1.0" encoding="UTF-8" standal
         </hp:footNote>
       </hp:ctrl>
     </hp:run>
+    <hp:linesegarray>
+      <hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="42520" flags="393216"/>
+    </hp:linesegarray>
   </hp:p>
   <hp:p id="1004" paraPrIDRef="0" styleIDRef="0">
     <hp:run charPrIDRef="0">
       <hp:tbl id="2001" rowCnt="4" colCnt="4" borderFillIDRef="3">
         <hp:tr>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="2"><hp:t>추진 과제</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="2"><hp:t>담당 부서</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="2"><hp:t>완료 목표</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="2"><hp:t>진행 메모</hp:t></hp:run></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="12000" height="2400"/><hp:subList><hp:p paraPrIDRef="1"><hp:run charPrIDRef="2"><hp:t>추진 과제</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="11200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="8000" height="2400"/><hp:subList><hp:p paraPrIDRef="1"><hp:run charPrIDRef="2"><hp:t>담당 부서</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="7200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="8000" height="2400"/><hp:subList><hp:p paraPrIDRef="1"><hp:run charPrIDRef="2"><hp:t>완료 목표</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="7200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="14520" height="2400"/><hp:subList><hp:p paraPrIDRef="1"><hp:run charPrIDRef="2"><hp:t>진행 메모</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="13720" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
         </hp:tr>
         <hp:tr>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>민원 서식 디지털화</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>행정혁신팀</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>2026-04-30</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"/></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="12000" height="2400"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>민원 서식 디지털화</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="11200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="8000" height="2400"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>행정혁신팀</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="7200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="8000" height="2400"/><hp:subList><hp:p paraPrIDRef="1"><hp:run charPrIDRef="0"><hp:t>2026-04-30</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="7200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="14520" height="2400"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"/><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="13720" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
         </hp:tr>
         <hp:tr>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>보안 점검 및 교육</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>정보보안팀</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>2026-05-15</hp:t></hp:run></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="12000" height="4800"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>보안 점검 및 교육</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="11200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="8000" height="4800"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>정보보안팀</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="7200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="8000" height="4800"/><hp:subList><hp:p paraPrIDRef="1"><hp:run charPrIDRef="0"><hp:t>2026-05-15</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="7200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
           <hp:tc borderFillIDRef="3">
             <hp:cellSpan colSpan="1" rowSpan="1"/>
+            <hp:cellSz width="14520" height="4800"/>
             <hp:subList>
-              <hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>세부 점검 내역</hp:t></hp:run></hp:p>
+              <hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>세부 점검 내역</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="13720" flags="393216"/></hp:linesegarray></hp:p>
               <hp:p paraPrIDRef="0">
                 <hp:run charPrIDRef="0">
                   <hp:tbl id="2002" rowCnt="2" colCnt="2" borderFillIDRef="4">
                     <hp:tr>
-                      <hp:tc borderFillIDRef="4"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>항목</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-                      <hp:tc borderFillIDRef="4"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>상태</hp:t></hp:run></hp:p></hp:subList></hp:tc>
+                      <hp:tc borderFillIDRef="4"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="7000" height="1800"/><hp:subList><hp:p paraPrIDRef="1"><hp:run charPrIDRef="2"><hp:t>항목</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="6400" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+                      <hp:tc borderFillIDRef="4"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="6000" height="1800"/><hp:subList><hp:p paraPrIDRef="1"><hp:run charPrIDRef="2"><hp:t>상태</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="5400" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
                     </hp:tr>
                     <hp:tr>
-                      <hp:tc borderFillIDRef="4"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>방화벽 점검</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-                      <hp:tc borderFillIDRef="4"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"/></hp:p></hp:subList></hp:tc>
+                      <hp:tc borderFillIDRef="4"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="7000" height="1800"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>방화벽 점검</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="6400" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+                      <hp:tc borderFillIDRef="4"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="6000" height="1800"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"/><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="5400" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
                     </hp:tr>
                   </hp:tbl>
                 </hp:run>
@@ -115,16 +143,22 @@ export const SAMPLE_SECTION0_XML = `<?xml version="1.0" encoding="UTF-8" standal
           </hp:tc>
         </hp:tr>
         <hp:tr>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>상반기 성과 보고서 취합</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"/></hp:p></hp:subList></hp:tc>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>2026-06-20</hp:t></hp:run></hp:p></hp:subList></hp:tc>
-          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"/></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="12000" height="2400"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>상반기 성과 보고서 취합</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="11200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="8000" height="2400"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"/><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="7200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="8000" height="2400"/><hp:subList><hp:p paraPrIDRef="1"><hp:run charPrIDRef="0"><hp:t>2026-06-20</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="7200" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
+          <hp:tc borderFillIDRef="3"><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="14520" height="2400"/><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"/><hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="13720" flags="393216"/></hp:linesegarray></hp:p></hp:subList></hp:tc>
         </hp:tr>
       </hp:tbl>
     </hp:run>
+    <hp:linesegarray>
+      <hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="42520" flags="393216"/>
+    </hp:linesegarray>
   </hp:p>
-  <hp:p id="1004" paraPrIDRef="0" styleIDRef="0">
+  <hp:p id="1005" paraPrIDRef="0" styleIDRef="0">
     <hp:run charPrIDRef="0"><hp:t>특이사항 및 협조 요청: 작성 완료 후 상단 [한글(.hwpx) 다운로드] 버튼으로 최종본을 저장하세요.</hp:t></hp:run>
+    <hp:linesegarray>
+      <hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="42520" flags="393216"/>
+    </hp:linesegarray>
   </hp:p>
 </hs:sec>`;
 
@@ -133,6 +167,9 @@ export const SAMPLE_SECTION1_XML = `<?xml version="1.0" encoding="UTF-8" standal
 <hs:sec   xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section"   xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">
   <hp:p id="3001" paraPrIDRef="0" styleIDRef="0">
     <hp:run charPrIDRef="0"><hp:t>별첨 구역 (미수정 원본 바이트 유지 검증용)</hp:t></hp:run>
+    <hp:linesegarray>
+      <hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="42520" flags="393216"/>
+    </hp:linesegarray>
   </hp:p>
 </hs:sec>`;
 
