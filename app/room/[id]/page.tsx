@@ -65,6 +65,10 @@ function extractReadableError(err: unknown, fallback: string): string {
   return err.message || fallback;
 }
 
+const PREVIEW_PCT_MIN = 25;
+const PREVIEW_PCT_MAX = 75;
+const PREVIEW_PCT_DEFAULT = 50;
+
 export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
   const [roomData, setRoomData] = useState<RoomPayload | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -83,6 +87,63 @@ export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
     seq: number;
   } | null>(null);
   const [mobileTab, setMobileTab] = useState<'edit' | 'preview'>('edit');
+  // 데스크톱 분할 화면: 미리보기 폭(%)을 가운데 경계선을 끌어서 조절, 브라우저에 기억
+  const [previewPct, setPreviewPct] = useState<number>(() => {
+    try {
+      const v = Number(window.localStorage.getItem('hwpxdrop.previewPct'));
+      return v >= PREVIEW_PCT_MIN && v <= PREVIEW_PCT_MAX ? v : PREVIEW_PCT_DEFAULT;
+    } catch {
+      return PREVIEW_PCT_DEFAULT;
+    }
+  });
+  const [isResizing, setIsResizing] = useState(false);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('hwpxdrop.previewPct', String(Math.round(previewPct)));
+    } catch {
+      /* 저장 불가 환경은 무시 */
+    }
+  }, [previewPct]);
+
+  const handleResizePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    setIsResizing(true);
+    const rect = container.getBoundingClientRect();
+    const onMove = (ev: PointerEvent) => {
+      const pct = ((rect.right - ev.clientX) / rect.width) * 100;
+      setPreviewPct(Math.min(PREVIEW_PCT_MAX, Math.max(PREVIEW_PCT_MIN, pct)));
+    };
+    const onUp = (ev: PointerEvent) => {
+      target.releasePointerCapture(ev.pointerId);
+      target.removeEventListener('pointermove', onMove);
+      target.removeEventListener('pointerup', onUp);
+      target.removeEventListener('pointercancel', onUp);
+      setIsResizing(false);
+    };
+    target.addEventListener('pointermove', onMove);
+    target.addEventListener('pointerup', onUp);
+    target.addEventListener('pointercancel', onUp);
+  }, []);
+
+  const handleResizeKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 10 : 2;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setPreviewPct((p) => Math.min(PREVIEW_PCT_MAX, p + step));
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setPreviewPct((p) => Math.max(PREVIEW_PCT_MIN, p - step));
+    } else if (e.key === 'Home' || e.key === 'Enter') {
+      e.preventDefault();
+      setPreviewPct(PREVIEW_PCT_DEFAULT);
+    }
+  }, []);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -500,8 +561,14 @@ export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
         )}
 
         {/* Desktop (>= 1024px) Split Editor + Live A4 Preview; Mobile Tabbed */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className={`lg:col-span-6 min-w-0 ${mobileTab === 'preview' ? 'hidden lg:block' : ''}`}>
+        <div
+          ref={splitContainerRef}
+          className={`flex flex-col lg:flex-row items-start gap-6 lg:gap-0 ${isResizing ? 'select-none cursor-col-resize' : ''}`}
+          style={{ ['--preview-pct' as string]: `${previewPct}%` }}
+        >
+          <div
+            className={`w-full min-w-0 lg:flex-1 ${mobileTab === 'preview' ? 'hidden lg:block' : ''}`}
+          >
             <DocumentEditor
               document={roomData.document}
               texts={texts}
@@ -512,8 +579,34 @@ export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
             />
           </div>
 
+          {/* 가운데 경계선: 끌어서 편집/미리보기 폭 조절 (더블클릭 = 반반) */}
           <div
-            className={`lg:col-span-6 lg:sticky lg:top-20 min-w-0 ${
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="편집 창과 미리보기 창 크기 조절"
+            aria-valuemin={PREVIEW_PCT_MIN}
+            aria-valuemax={PREVIEW_PCT_MAX}
+            aria-valuenow={Math.round(previewPct)}
+            tabIndex={0}
+            title="끌어서 미리보기 크기 조절 · 더블클릭하면 반반으로"
+            onPointerDown={handleResizePointerDown}
+            onDoubleClick={() => setPreviewPct(PREVIEW_PCT_DEFAULT)}
+            onKeyDown={handleResizeKeyDown}
+            className="hidden lg:flex group self-stretch w-6 shrink-0 cursor-col-resize justify-center touch-none outline-none"
+          >
+            <div className="sticky top-20 h-[calc(100vh-11rem)] flex items-center">
+              <div
+                className={`w-1.5 h-16 rounded-full transition-colors ${
+                  isResizing
+                    ? 'bg-[#2563EB]'
+                    : 'bg-[#CBD5E1] group-hover:bg-[#2563EB] group-focus-visible:bg-[#2563EB]'
+                }`}
+              />
+            </div>
+          </div>
+
+          <div
+            className={`w-full lg:w-[var(--preview-pct)] lg:shrink-0 lg:sticky lg:top-20 min-w-0 ${
               mobileTab === 'edit' ? 'hidden lg:block' : ''
             }`}
           >
