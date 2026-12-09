@@ -9,7 +9,6 @@ import {
 import { getRoomStorage } from '../lib/storage/index.ts';
 import { ensureAnonymousAuth } from '../lib/firebase/client.ts';
 import { parseHwpxBuffer } from '../lib/hwpx/parser.ts';
-import { createSampleHwpxBuffer } from '../lib/hwpx/sample.ts';
 
 const HWPX_ONLY_ERROR =
   "현재는 .hwpx 형식만 지원합니다. 한글 프로그램에서 '다른 이름으로 저장 -> HWPX'로 변환 후 올려주세요.";
@@ -131,7 +130,19 @@ export function UploadDropzone({ onRoomCreated }: UploadDropzoneProps) {
     setErrorMessage(null);
 
     try {
-      const sampleBytes = await createSampleHwpxBuffer();
+      let response: Response;
+      try {
+        response = await fetch(`${import.meta.env.BASE_URL}sample.hwpx`);
+      } catch {
+        throw new Error('샘플 .hwpx 파일을 불러오지 못했습니다. 네트워크 연결을 확인해 주세요.');
+      }
+      if (!response.ok) {
+        throw new Error('샘플 .hwpx 파일을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      }
+      const sampleBytes = new Uint8Array(await response.arrayBuffer());
+      if (!isZipSignature(sampleBytes)) {
+        throw new Error('샘플 .hwpx 파일을 불러오지 못했습니다. 올바른 HWPX 파일이 아닙니다.');
+      }
       const parsed = await parseHwpxBuffer(sampleBytes);
       const user = await ensureAnonymousAuth();
       const storage = getRoomStorage();

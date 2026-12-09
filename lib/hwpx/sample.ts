@@ -1,3 +1,4 @@
+// 테스트 전용 합성 문서, 한글에서는 열리지 않음
 import JSZip from 'jszip';
 
 const SAMPLE_HEADER_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
