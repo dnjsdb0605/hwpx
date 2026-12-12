@@ -58,6 +58,11 @@ service cloud.firestore {
       return resource != null && request.time >= existing().expireAt;
     }
 
+    // 만료 방 청소용: 이미 지워졌거나(없음) 만료된 문서. 내용을 읽지 않고 id로 지우는 경우에 사용
+    function isMissingOrExpiredDoc() {
+      return resource == null || request.time >= existing().expireAt;
+    }
+
     function isOwnPresenceClientId(clientId) {
       let prefix = request.auth.uid + '_';
       return isValidId(clientId)
@@ -158,8 +163,8 @@ service cloud.firestore {
           && incoming().index < getRoom(roomId).data.chunkCount
           && incoming().expireAt == getRoom(roomId).data.expireAt;
         allow update: if false;
-        // 만료 방 청소: 만료된 조각만 삭제 가능
-        allow delete: if isSignedIn() && isValidRoomId(roomId) && isValidChunkId(chunkIndex) && isExpiredDoc();
+        // 만료 방 청소: 만료된 조각만 삭제 가능 (누구나, 내용을 읽지 않고 id로 삭제)
+        allow delete: if isSignedIn() && isValidRoomId(roomId) && isValidChunkId(chunkIndex) && isMissingOrExpiredDoc();
       }
 
       // Compacted Yjs state snapshot: single document 'state' with optimistic version increments
@@ -181,8 +186,8 @@ service cloud.firestore {
           && incoming().expireAt == existing().expireAt
           && incoming().version == existing().version + 1
           && isActiveRoom(roomId);
-        // 만료 방 청소: 만료된 스냅샷만 삭제 가능
-        allow delete: if isSignedIn() && isValidRoomId(roomId) && docId == 'state' && isExpiredDoc();
+        // 만료 방 청소: 만료된 스냅샷만 삭제 가능 (누구나, 내용을 읽지 않고 id로 삭제)
+        allow delete: if isSignedIn() && isValidRoomId(roomId) && docId == 'state' && isMissingOrExpiredDoc();
       }
 
       // Incremental Yjs updates: append-only create + compaction delete (no update)
@@ -227,6 +232,37 @@ service cloud.firestore {
           && isValidId(clientId)
           && ((existing().uid == request.auth.uid && isActiveRoom(roomId)) || isExpiredDoc());
       }
+    }
+
+    // 청소 목록: 방마다 1개. 파일 이름·만든 사람 없이 만료 시각·조각 수·청소 진행 위치만 저장.
+    // 누구나 "이미 만료된 항목"만 조회할 수 있어서, 아직 살아 있는 방 주소는 목록으로 새지 않는다.
+    match /roomExpiry/{roomId} {
+      allow get: if false;
+      allow list: if isSignedIn() && existing().expireAt < request.time;
+      allow create: if isSignedIn()
+        && isValidRoomId(roomId)
+        && incoming().keys().hasAll(['expireAt', 'chunkCount', 'nextChunk'])
+        && incoming().keys().hasOnly(['expireAt', 'chunkCount', 'nextChunk'])
+        && incoming().nextChunk == 0
+        && getRoom(roomId).data.ownerUid == request.auth.uid
+        && incoming().expireAt == getRoom(roomId).data.expireAt
+        && incoming().chunkCount == getRoom(roomId).data.chunkCount;
+      allow update: if isSignedIn()
+        && isValidRoomId(roomId)
+        && isExpiredDoc()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nextChunk'])
+        && incoming().nextChunk is int
+        && incoming().nextChunk > existing().nextChunk
+        && incoming().nextChunk <= existing().chunkCount
+        // 진행 위치를 올리려면 그 앞 조각이 실제로 지워져 있어야 함 (조각을 남긴 채 건너뛰기 방지)
+        && !existsAfter(/databases/$(database)/documents/rooms/$(roomId)/chunks/$(string(incoming().nextChunk - 1)));
+      // 항목을 지우려면 마지막 조각과 스냅샷이 실제로 지워져 있어야 함 (조각을 남긴 채 목록에서 빼기 방지)
+      allow delete: if isSignedIn() && isValidRoomId(roomId)
+        && (resource == null || (
+          isExpiredDoc()
+          && !existsAfter(/databases/$(database)/documents/rooms/$(roomId)/chunks/$(string(existing().chunkCount - 1)))
+          && !existsAfter(/databases/$(database)/documents/rooms/$(roomId)/snapshot/state)
+        ));
     }
   }
 }
