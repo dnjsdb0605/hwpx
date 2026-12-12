@@ -11,6 +11,8 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   db,
@@ -31,6 +33,49 @@ import {
   type RoomMeta,
   type RoomStorageAdapter,
 } from './types.ts';
+import {
+  runExpiredRoomCleanupInBackground,
+  type ExpiredRoomCleanupOps,
+} from './expiredRoomCleanup.ts';
+
+/**
+ * 만료된 방 청소에 쓰는 실제 Firestore 동작.
+ * 방 목록은 "내 방 + 만료 시각이 기준보다 이전"인 것만 조회한다(복합 색인 ownerUid + expireAt 필요).
+ * 하위 문서 목록은 보안 규칙이 "만료된 방의 주인"에게만 허용한다.
+ */
+export const firestoreExpiredRoomCleanupOps: ExpiredRoomCleanupOps = {
+  async listExpiredRoomIds(ownerUid, cutoffMs, max) {
+    const q = query(
+      collection(db, 'rooms'),
+      where('ownerUid', '==', ownerUid),
+      where('expireAt', '<', Timestamp.fromMillis(cutoffMs)),
+      orderBy('expireAt', 'asc'),
+      limit(max)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.id);
+  },
+
+  async listSubDocIds(roomId, sub, max) {
+    const q = query(collection(db, 'rooms', roomId, sub), limit(max));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.id);
+  },
+
+  async deleteSubDocs(roomId, sub, docIds) {
+    const batch = writeBatch(db);
+    for (const id of docIds) {
+      batch.delete(doc(db, 'rooms', roomId, sub, id));
+    }
+    await batch.commit();
+  },
+
+  async deleteRoom(roomId) {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'rooms', roomId));
+    await batch.commit();
+  },
+};
 
 function encodeInitialYjsState(initialTexts: Record<string, string>): Uint8Array {
   const docInstance = new Y.Doc();
@@ -119,6 +164,10 @@ export class FirestoreRoomStorageAdapter implements RoomStorageAdapter {
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, snapshotPath);
     }
+
+    // 새 방이 다 만들어진 뒤, 내가 예전에 만든 만료 방을 최대 10개 문서만 조용히 청소한다.
+    // 기다리지 않으므로(fire-and-forget) 방 만들기 속도나 성공 여부에 영향을 주지 않는다.
+    runExpiredRoomCleanupInBackground(firestoreExpiredRoomCleanupOps, ownerUid);
 
     return meta;
   }

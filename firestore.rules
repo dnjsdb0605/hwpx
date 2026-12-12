@@ -45,6 +45,19 @@ service cloud.firestore {
       return room != null && room.data != null && request.time < room.data.expireAt && room.data.ownerUid == request.auth.uid;
     }
 
+    // 만료 방 청소용: 방이 이미 만료됐고, 요청한 사람이 그 방을 만든 사람일 때만 true
+    function isExpiredRoomOwner(roomId) {
+      let room = getRoom(roomId);
+      return room != null && room.data != null
+        && request.time >= room.data.expireAt
+        && room.data.ownerUid == request.auth.uid;
+    }
+
+    // 만료 방 청소용: 이 문서 자체에 저장된 expireAt이 이미 지났을 때만 true (추가 get() 없이 확인)
+    function isExpiredDoc() {
+      return resource != null && request.time >= existing().expireAt;
+    }
+
     function isOwnPresenceClientId(clientId) {
       let prefix = request.auth.uid + '_';
       return isValidId(clientId)
@@ -119,17 +132,24 @@ service cloud.firestore {
         && data.expireAt is timestamp && data.expireAt > request.time;
     }
 
-    // Room metadata: secret-link single get only (no collection listing), immutable after creation
+    // Room metadata: secret-link single get only, immutable after creation.
+    // list: 방을 만든 사람이 "자기 방"만 조회 가능 (만료 방 청소용. 다른 사람 방은 목록에 안 나옴)
+    // delete: 방을 만든 사람이, 만료된 뒤에만 가능 (청소 시 하위 문서를 먼저 지우고 마지막에 삭제)
     match /rooms/{roomId} {
       allow get: if isSignedIn() && isValidRoomId(roomId) && request.time < existing().expireAt;
-      allow list: if false;
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
       allow create: if isSignedIn() && isValidRoomId(roomId) && isValidRoom(incoming(), roomId);
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidRoomId(roomId)
+        && existing().ownerUid == request.auth.uid
+        && isExpiredDoc();
 
       // Original .hwpx binary chunks: create-only by room owner (<= 700KB), strictly immutable
       match /chunks/{chunkIndex} {
         allow get: if isSignedIn() && isValidRoomId(roomId) && isValidChunkId(chunkIndex) && isActiveRoom(roomId);
-        allow list: if isSignedIn() && isValidRoomId(roomId) && isActiveRoom(roomId);
+        allow list: if isSignedIn() && isValidRoomId(roomId)
+          && (isActiveRoom(roomId) || isExpiredRoomOwner(roomId));
         allow create: if isSignedIn()
           && isValidRoomId(roomId)
           && isValidChunkId(chunkIndex)
@@ -137,13 +157,15 @@ service cloud.firestore {
           && isRoomOwnerAndActive(roomId)
           && incoming().index < getRoom(roomId).data.chunkCount
           && incoming().expireAt == getRoom(roomId).data.expireAt;
-        allow update, delete: if false;
+        allow update: if false;
+        // 만료 방 청소: 만료된 조각만 삭제 가능
+        allow delete: if isSignedIn() && isValidRoomId(roomId) && isValidChunkId(chunkIndex) && isExpiredDoc();
       }
 
       // Compacted Yjs state snapshot: single document 'state' with optimistic version increments
       match /snapshot/{docId} {
         allow get: if isSignedIn() && isValidRoomId(roomId) && docId == 'state' && isActiveRoom(roomId);
-        allow list: if false;
+        allow list: if isSignedIn() && isValidRoomId(roomId) && isExpiredRoomOwner(roomId);
         allow create: if isSignedIn()
           && isValidRoomId(roomId)
           && docId == 'state'
@@ -159,13 +181,15 @@ service cloud.firestore {
           && incoming().expireAt == existing().expireAt
           && incoming().version == existing().version + 1
           && isActiveRoom(roomId);
-        allow delete: if false;
+        // 만료 방 청소: 만료된 스냅샷만 삭제 가능
+        allow delete: if isSignedIn() && isValidRoomId(roomId) && docId == 'state' && isExpiredDoc();
       }
 
       // Incremental Yjs updates: append-only create + compaction delete (no update)
       match /updates/{updateId} {
         allow get: if isSignedIn() && isValidRoomId(roomId) && isValidId(updateId) && isActiveRoom(roomId);
-        allow list: if isSignedIn() && isValidRoomId(roomId) && isActiveRoom(roomId);
+        allow list: if isSignedIn() && isValidRoomId(roomId)
+          && (isActiveRoom(roomId) || isExpiredRoomOwner(roomId));
         allow create: if isSignedIn()
           && isValidRoomId(roomId)
           && isValidId(updateId)
@@ -173,13 +197,15 @@ service cloud.firestore {
           && isActiveRoom(roomId)
           && incoming().expireAt == getRoom(roomId).data.expireAt;
         allow update: if false;
-        allow delete: if isSignedIn() && isValidRoomId(roomId) && isValidId(updateId) && isActiveRoom(roomId);
+        allow delete: if isSignedIn() && isValidRoomId(roomId) && isValidId(updateId)
+          && (isActiveRoom(roomId) || isExpiredDoc());
       }
 
       // Per-tab Awareness presence: write strictly restricted to caller's own uid-prefixed clientId doc
       match /presence/{clientId} {
         allow get: if isSignedIn() && isValidRoomId(roomId) && isValidId(clientId) && isActiveRoom(roomId);
-        allow list: if isSignedIn() && isValidRoomId(roomId) && isActiveRoom(roomId);
+        allow list: if isSignedIn() && isValidRoomId(roomId)
+          && (isActiveRoom(roomId) || isExpiredRoomOwner(roomId));
         allow create: if isSignedIn()
           && isValidRoomId(roomId)
           && isValidId(clientId)
@@ -199,8 +225,7 @@ service cloud.firestore {
         allow delete: if isSignedIn()
           && isValidRoomId(roomId)
           && isValidId(clientId)
-          && existing().uid == request.auth.uid
-          && isActiveRoom(roomId);
+          && ((existing().uid == request.auth.uid && isActiveRoom(roomId)) || isExpiredDoc());
       }
     }
   }
