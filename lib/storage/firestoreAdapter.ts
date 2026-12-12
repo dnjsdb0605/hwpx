@@ -11,6 +11,8 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   db,
@@ -31,6 +33,87 @@ import {
   type RoomMeta,
   type RoomStorageAdapter,
 } from './types.ts';
+import {
+  runExpiredRoomCleanupInBackground,
+  type ExpiredRoomCleanupOps,
+} from './expiredRoomCleanup.ts';
+
+/** 파일 이름 등 민감한 정보 없이 만료 시각·조각 수·청소 진행 위치만 담는 청소 목록 컬렉션 */
+export const ROOM_EXPIRY_COLLECTION = 'roomExpiry';
+
+/**
+ * 만료된 방 청소에 쓰는 실제 Firestore 동작.
+ * - 청소 목록(roomExpiry)은 만료된 항목만 조회한다(단일 필드 색인이라 별도 색인 설정 불필요).
+ * - 방 목록은 "내 방 + 만료 시각이 기준보다 이전"인 것만 조회한다(복합 색인 ownerUid + expireAt 필요).
+ * - 하위 문서 목록은 보안 규칙이 "만료된 방의 주인"에게만 허용한다.
+ */
+export const firestoreExpiredRoomCleanupOps: ExpiredRoomCleanupOps = {
+  async listExpiredIndexEntries(cutoffMs, max) {
+    const q = query(
+      collection(db, ROOM_EXPIRY_COLLECTION),
+      where('expireAt', '<', Timestamp.fromMillis(cutoffMs)),
+      orderBy('expireAt', 'asc'),
+      limit(max)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        roomId: d.id,
+        chunkCount: Number(data.chunkCount) || 0,
+        nextChunk: Number(data.nextChunk) || 0,
+      };
+    });
+  },
+
+  async deleteChunksByIndex(roomId, fromChunk, toChunk, finish) {
+    const batch = writeBatch(db);
+    for (let i = fromChunk; i < toChunk; i++) {
+      batch.delete(doc(db, 'rooms', roomId, 'chunks', String(i)));
+    }
+    const indexRef = doc(db, ROOM_EXPIRY_COLLECTION, roomId);
+    if (finish) {
+      batch.delete(doc(db, 'rooms', roomId, 'snapshot', 'state'));
+      batch.delete(indexRef);
+    } else {
+      batch.update(indexRef, { nextChunk: toChunk });
+    }
+    await batch.commit();
+  },
+
+  async listExpiredRoomIds(ownerUid, cutoffMs, max) {
+    const q = query(
+      collection(db, 'rooms'),
+      where('ownerUid', '==', ownerUid),
+      where('expireAt', '<', Timestamp.fromMillis(cutoffMs)),
+      orderBy('expireAt', 'asc'),
+      limit(max)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.id);
+  },
+
+  async listSubDocIds(roomId, sub, max) {
+    const q = query(collection(db, 'rooms', roomId, sub), limit(max));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.id);
+  },
+
+  async deleteSubDocs(roomId, sub, docIds) {
+    const batch = writeBatch(db);
+    for (const id of docIds) {
+      batch.delete(doc(db, 'rooms', roomId, sub, id));
+    }
+    await batch.commit();
+  },
+
+  async deleteRoom(roomId) {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, ROOM_EXPIRY_COLLECTION, roomId));
+    batch.delete(doc(db, 'rooms', roomId));
+    await batch.commit();
+  },
+};
 
 function encodeInitialYjsState(initialTexts: Record<string, string>): Uint8Array {
   const docInstance = new Y.Doc();
@@ -86,6 +169,17 @@ export class FirestoreRoomStorageAdapter implements RoomStorageAdapter {
       handleFirestoreError(error, OperationType.CREATE, roomPath);
     }
 
+    // 청소 목록에 등록 (파일 이름 없이 만료 시각·조각 수만). 실패해도 방 만들기는 계속한다.
+    try {
+      await setDoc(doc(db, ROOM_EXPIRY_COLLECTION, roomId), {
+        expireAt,
+        chunkCount,
+        nextChunk: 0,
+      });
+    } catch (error) {
+      console.warn('[hwpx] 청소 목록 등록을 건너뛰었습니다:', error);
+    }
+
     // Upload immutable <= 700KB binary chunks concurrently
     const chunkWrites: Promise<void>[] = [];
     for (let i = 0; i < chunkCount; i++) {
@@ -119,6 +213,10 @@ export class FirestoreRoomStorageAdapter implements RoomStorageAdapter {
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, snapshotPath);
     }
+
+    // 새 방이 다 만들어진 뒤, 만료된 방(누가 만들었든)을 최대 10개 문서만 조용히 청소한다.
+    // 기다리지 않으므로(fire-and-forget) 방 만들기 속도나 성공 여부에 영향을 주지 않는다.
+    runExpiredRoomCleanupInBackground(firestoreExpiredRoomCleanupOps, ownerUid);
 
     return meta;
   }
