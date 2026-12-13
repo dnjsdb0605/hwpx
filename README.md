@@ -159,3 +159,13 @@ VITE_BASE=/hwpx/ npm run build
   > *"현재는 .hwpx 형식만 지원합니다. 한글 프로그램에서 '다른 이름으로 저장 -> HWPX'로 변환 후 올려주세요."*
 - 10MB 초과 파일 업로드 차단
 - 만료되었거나 존재하지 않는 방 접속 시 *"만료되어 삭제된 폴더입니다"* 화면 및 `[새 방 만들기]` 제공
+
+---
+
+## 라이선스
+
+- HWPX-Drop 소스 코드는 [MIT 라이선스](./LICENSE)로 공개됩니다.
+- 웹 번들에 포함된 오픈소스 패키지(React, Yjs, Firebase JS SDK, jszip 등)의 저작권·라이선스 고지는 빌드할 때 `scripts/thirdPartyLicenses.ts`가 자동으로 모아 `dist/licenses.txt`로 만들고, 앱 하단의 **오픈소스 라이선스** 링크에서 볼 수 있습니다. jszip은 MIT·GPL-3.0 이중 라이선스 중 MIT 조건으로 사용합니다.
+- 웹 폰트(Noto Sans KR, JetBrains Mono, Plus Jakarta Sans)는 Google Fonts에서 SIL Open Font License 1.1로 불러옵니다.
+- `public/sample.hwpx`는 이 프로젝트를 위해 한글 2022로 새로 작성한 가상의 문서입니다.
+- “한글”, “HWP”, “HWPX”는 (주)한글과컴퓨터의 상표입니다. HWPX-Drop은 한글과컴퓨터와 관련 없는 독립 프로젝트이며, 한글과컴퓨터가 공개한 HWPX(OWPML) 문서 형식을 참고해 개발했습니다.

@@ -1,3 +1,4 @@
+import { LegalNotice } from '../components/LegalNotice.tsx';
 import { useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { UploadDropzone } from '../components/UploadDropzone.tsx';
@@ -232,6 +233,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
             만든 사람 1you · 1you.kr
           </a>
         </div>
+        <LegalNotice className="max-w-6xl mx-auto px-6 pb-6 -mt-2" />
       </footer>
     </div>
   );

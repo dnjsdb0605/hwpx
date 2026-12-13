@@ -1,3 +1,4 @@
+import { LegalNotice } from './LegalNotice.tsx';
 import { FolderX, ArrowLeft } from 'lucide-react';
 
 interface ExpiredRoomViewProps {
@@ -60,6 +61,7 @@ export function ExpiredRoomView({ onCreateNew }: ExpiredRoomViewProps) {
             만든 사람 1you · 1you.kr
           </a>
         </div>
+        <LegalNotice className="max-w-6xl mx-auto px-6 pb-5 -mt-1" />
       </footer>
     </div>
   );

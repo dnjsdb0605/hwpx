@@ -1,3 +1,4 @@
+import { LegalNotice } from '../../../components/LegalNotice.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import {
@@ -633,6 +634,7 @@ export default function RoomPage({ roomId, onNavigate }: RoomPageProps) {
             만든 사람 1you · 1you.kr
           </a>
         </div>
+        <LegalNotice className="max-w-[1440px] mx-auto px-4 sm:px-6 pb-4 -mt-1" />
       </footer>
     </div>
   );
